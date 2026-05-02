@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "id": "rule-1777722165546-0",
+      "minCarat": 1,
+      "maxCarat": 100,
+      "markupPercent": 100,
+      "enabled": true
+    }
+  ]
+}

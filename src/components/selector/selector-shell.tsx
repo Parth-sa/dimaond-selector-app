@@ -1544,12 +1544,14 @@ export function SelectorShell({
                                     shop={shop}
                                     selectionUrl={buildSelectionUrl(
                                       diamond,
+                                      computeAdjustedDiamondPrice(diamond.price, diamond.carat),
+                                      productPrice,
                                       returnUrl,
-                                     productHandle,
-                                     settingHandle ?? heroSetting.handle,
-                                     shop,
-                                     attachDiamondUrlBase
-                                   )}
+                                      productHandle,
+                                      settingHandle ?? heroSetting.handle,
+                                      shop,
+                                      attachDiamondUrlBase
+                                    )}
                                  />
                               </div>
                             </td>
@@ -1667,6 +1669,8 @@ export function SelectorShell({
                     highlighted={false}
                     selectionUrl={buildSelectionUrl(
                       mobileDetailDiamond,
+                      computeAdjustedDiamondPrice(mobileDetailDiamond.price, mobileDetailDiamond.carat),
+                      productPrice,
                       returnUrl,
                       productHandle,
                       settingHandle ?? heroSetting.handle,
@@ -1830,6 +1834,8 @@ function SelectorTableSkeleton() {
 
 function buildSelectionUrl(
   diamond: DiamondRecord,
+  adjustedDiamondPrice: number,
+  productPrice?: string,
   returnUrl?: string,
   productHandle?: string,
   settingHandle?: string,
@@ -1857,7 +1863,16 @@ function buildSelectionUrl(
     productUrl.searchParams.set("diamondColor", diamond.color);
     productUrl.searchParams.set("diamondClarity", diamond.clarity);
     productUrl.searchParams.set("diamondOrigin", diamond.origin);
-    productUrl.searchParams.set("diamondPrice", String(diamond.price));
+    productUrl.searchParams.set("diamondPrice", String(adjustedDiamondPrice));
+    const normalizedProductPrice = (productPrice ?? "").replace(/[^0-9.-]/g, "").trim();
+    const baseProductPrice = Number.parseFloat(normalizedProductPrice);
+    if (Number.isFinite(baseProductPrice)) {
+      const totalPrice = Math.round((baseProductPrice + adjustedDiamondPrice) * 100) / 100;
+      productUrl.searchParams.set(
+        "diamondTotalPrice",
+        new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(totalPrice)
+      );
+    }
 
     if (diamond.variantId) {
       productUrl.searchParams.set("diamondVariantId", diamond.variantId);
