@@ -4,47 +4,121 @@
 
 <script>
 (function() {
-  function fixCartPrices() {
-    var cartItems = document.querySelectorAll('.cart-item');
-    var totalAmount = null;
+  function parseAmount(priceText) {
+    if (!priceText) return null;
+    var normalized = String(priceText).replace(/[^0-9.-]/g, '').trim();
+    if (!normalized) return null;
+    var parsed = Number.parseFloat(normalized);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
 
-    cartItems.forEach(function(item) {
-      var diamondTotal = null;
+  function formatUsd(amount) {
+    if (!Number.isFinite(amount)) return '';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD'
+    }).format(amount);
+  }
 
-      // Find Diamond Total Price in line item properties
-      item.querySelectorAll('.product-option, .line-item__property').forEach(function(prop) {
-        var dt = prop.querySelector('dt');
-        var dd = prop.querySelector('dd');
-        if (dt && dd && dt.textContent.trim() === 'Diamond Total Price') {
-          diamondTotal = dd.textContent.trim();
-        }
-      });
+  function replacePriceText(value, priceLabel) {
+    if (typeof value !== 'string') return value;
+    if (!/[$£€]\s?\d|USD|INR|EUR/i.test(value)) return value;
+    return value.replace(/([$£€]\s?\d[\d,]*(?:\.\d{2})?)|((USD|INR|EUR)\s?\d[\d,]*(?:\.\d{2})?)/gi, priceLabel);
+  }
 
-      if (diamondTotal) {
-        totalAmount = diamondTotal;
-        // Update all price displays for this line item
-        item.querySelectorAll('.cart-item__price-wrapper .price, .price--end, .price-item').forEach(function(el) {
-          el.textContent = diamondTotal;
-        });
+  function getCartRowElements() {
+    var selector = [
+      '.cart-item',
+      'tr.cart-item',
+      '[data-cart-item]',
+      'cart-items .js-contents > *',
+      '.cart__items .js-contents > *',
+      '.cart-items tbody > tr',
+      '.cart-drawer-items .cart-item'
+    ].join(', ');
+
+    return Array.from(document.querySelectorAll(selector)).filter(function(el) {
+      return el && el.querySelector && (
+        el.querySelector('a[href*="/products/"]') ||
+        el.querySelector('.cart-item__name') ||
+        el.querySelector('.product-option')
+      );
+    });
+  }
+
+  function applyLinePriceToRow(row, lineTotalLabel) {
+    row.querySelectorAll(
+      '.cart-item__price-wrapper .price, .price--end, .price-item, .cart-item__totals .price, .totals .price, [class*="price"]'
+    ).forEach(function(el) {
+      if (!el.dataset.diamondSelectorOriginalPrice) {
+        el.dataset.diamondSelectorOriginalPrice = (el.textContent || '').trim();
       }
+      el.textContent = lineTotalLabel;
     });
 
-    // Update cart total
-    if (totalAmount) {
-      var totalEl = document.querySelector('.totals__total-value');
-      if (totalEl) totalEl.textContent = totalAmount;
+    var walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    var textNode;
+    while ((textNode = walker.nextNode())) {
+      var originalText = textNode.textContent || '';
+      var replacedText = replacePriceText(originalText, lineTotalLabel);
+      if (replacedText !== originalText) {
+        textNode.textContent = replacedText;
+      }
+    }
+  }
 
-      var liveRegion = document.getElementById('cart-live-region-text');
-      if (liveRegion) liveRegion.textContent = 'New estimated total: ' + totalAmount;
+  function applyCartTotals(subtotalLabel) {
+    document.querySelectorAll(
+      '.totals__total-value, .totals__subtotal-value, .cart-drawer__footer .totals__total-value, .cart__footer .totals__total-value, [class*="subtotal"], [class*="total"] .price'
+    ).forEach(function(el) {
+      el.textContent = subtotalLabel;
+    });
+
+    var liveRegion = document.getElementById('cart-live-region-text');
+    if (liveRegion) liveRegion.textContent = 'New estimated total: ' + subtotalLabel;
+  }
+
+  async function fixCartPrices() {
+    try {
+      var response = await fetch('/cart.js', {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) return;
+
+      var cart = await response.json();
+      var rows = getCartRowElements();
+      var hasDiamondPricing = false;
+      var subtotalAmount = 0;
+
+      (cart.items || []).forEach(function(item, index) {
+        var row = rows[index];
+        if (!row) return;
+
+        var diamondTotal = item && item.properties ? item.properties['Diamond Total Price'] : null;
+        if (!diamondTotal) return;
+
+        var diamondAmount = parseAmount(diamondTotal);
+        if (diamondAmount === null) return;
+
+        hasDiamondPricing = true;
+        subtotalAmount += diamondAmount * (item.quantity || 1);
+        applyLinePriceToRow(row, formatUsd(diamondAmount * (item.quantity || 1)));
+      });
+
+      if (hasDiamondPricing) {
+        applyCartTotals(formatUsd(subtotalAmount));
+      }
+    } catch (error) {
+      console.warn('[Diamond Selector] cart price fix failed:', error);
     }
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', fixCartPrices);
+    document.addEventListener('DOMContentLoaded', function() { fixCartPrices(); });
   } else {
     fixCartPrices();
   }
 
-  document.addEventListener('cart:updated', fixCartPrices);
+  document.addEventListener('cart:updated', function() { fixCartPrices(); });
 })();
 </script>

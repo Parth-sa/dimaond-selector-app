@@ -199,6 +199,8 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
         totalEl.textContent = totalPriceLabel ? `Final total: ${totalPriceLabel}` : "";
         console.log("[Diamond Selector] Set total:", totalPriceLabel);
       }
+
+      syncDisplayedProductPrice(totalPriceLabel || basePriceLabel);
     }
 
     function parsePriceAmount(priceLabel) {
@@ -312,10 +314,104 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
       initialState.hidden = false;
       selectedCard.hidden = true;
       clearStoredSelection();
+      syncDisplayedProductPrice(basePriceLabel);
     }
 
     function clearStoredSelection() {
       try { window.sessionStorage.removeItem(sessionKey); } catch {}
+    }
+
+    function getProductPriceTargets() {
+      const selector = [
+        '.product__info-container .price-item--regular',
+        '.product__info-container .price-item',
+        '.product__info-container [data-product-price]',
+        '.product__info-container .price',
+        '.product__info-container .money',
+        '.product__info-container .product__price',
+        '.product__info-container [class*="price"]',
+        '.price__regular .price-item',
+        '.price .price-item',
+        '.shopify-payment-button__button',
+        'button[name="add"]',
+        'button[type="submit"]'
+      ].join(', ');
+
+      return Array.from(document.querySelectorAll(selector)).filter((el) => el && !root.contains(el));
+    }
+
+    function replacePriceText(value, priceLabel) {
+      if (typeof value !== "string") return value;
+      if (!/[$£€]\s?\d|USD|INR|EUR/i.test(value)) return value;
+      return value.replace(/([$£€]\s?\d[\d,]*(?:\.\d{2})?)|((USD|INR|EUR)\s?\d[\d,]*(?:\.\d{2})?)/gi, priceLabel);
+    }
+
+    function applyDisplayedProductPrice(priceLabel) {
+      const targets = getProductPriceTargets();
+      targets.forEach((el) => {
+        const element = el;
+        if (!element.dataset.diamondSelectorOriginalPrice) {
+          element.dataset.diamondSelectorOriginalPrice = (element.textContent || "").trim();
+        }
+
+        const originalText = element.dataset.diamondSelectorOriginalPrice || "";
+        const replacedText = replacePriceText(originalText, priceLabel);
+        if (replacedText !== originalText) {
+          element.textContent = replacedText;
+        } else if (/shopify-payment-button|add to cart|buy it now/i.test(element.className || "") || /add to cart|buy it now/i.test(originalText)) {
+          element.textContent = `${originalText} ${priceLabel}`.trim();
+        } else {
+          element.textContent = priceLabel;
+        }
+      });
+    }
+
+    function syncActionButtonLabels(priceLabel) {
+      const buttons = Array.from(document.querySelectorAll(
+        'button[name="add"], button[type="submit"], .shopify-payment-button__button'
+      )).filter((el) => el && !root.contains(el));
+
+      buttons.forEach((button) => {
+        const element = button;
+        if (!element.dataset.diamondSelectorOriginalLabel) {
+          element.dataset.diamondSelectorOriginalLabel = (element.textContent || "").trim();
+        }
+
+        const originalLabel = element.dataset.diamondSelectorOriginalLabel || "";
+        const lowerLabel = originalLabel.toLowerCase();
+
+        if (lowerLabel.includes("buy it now") || lowerLabel.includes("buy now") || (element.className || "").includes("shopify-payment-button")) {
+          element.textContent = `Buy it now - ${priceLabel}`;
+          return;
+        }
+
+        if (lowerLabel.includes("add to cart")) {
+          element.textContent = `Add to cart - ${priceLabel}`;
+        }
+      });
+    }
+    function syncDisplayedProductPrice(priceLabel) {
+      desiredPriceLabel = priceLabel || basePriceLabel;
+      applyDisplayedProductPrice(desiredPriceLabel);
+      syncActionButtonLabels(desiredPriceLabel);
+
+      if (priceObserver) {
+        return;
+      }
+
+      priceObserver = new MutationObserver(() => {
+        if (pendingPriceSync) {
+          window.cancelAnimationFrame(pendingPriceSync);
+        }
+
+        pendingPriceSync = window.requestAnimationFrame(() => {
+          applyDisplayedProductPrice(desiredPriceLabel);
+          syncActionButtonLabels(desiredPriceLabel);
+          pendingPriceSync = 0;
+        });
+      });
+
+      priceObserver.observe(document.body, { childList: true, subtree: true });
     }
 
     async function loadVariantMap() {
