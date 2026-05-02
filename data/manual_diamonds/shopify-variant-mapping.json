@@ -1,0 +1,44 @@
+﻿[
+    {
+        "sku":  "MANUAL-manual-round",
+        "diamondId":  "manual-round",
+        "shopifyVariantId":  48310124970233,
+        "shopifyProductId":  10027094868217
+    },
+    {
+        "sku":  "MANUAL-manual-round-2",
+        "diamondId":  "manual-round-2",
+        "shopifyVariantId":  48310125232377,
+        "shopifyProductId":  10027095032057
+    },
+    {
+        "sku":  "MANUAL-manual-new",
+        "diamondId":  "manual-new",
+        "shopifyVariantId":  48310125953273,
+        "shopifyProductId":  10027095195897
+    },
+    {
+        "sku":  "MANUAL-manual-mitesh",
+        "diamondId":  "manual-mitesh",
+        "shopifyVariantId":  48310127329529,
+        "shopifyProductId":  10027095392505
+    },
+    {
+        "sku":  "MANUAL-manual-perar",
+        "diamondId":  "manual-perar",
+        "shopifyVariantId":  48310128410873,
+        "shopifyProductId":  10027095621881
+    },
+    {
+        "sku":  "MANUAL-oval-lab-1",
+        "diamondId":  "manual-oval-lab-1",
+        "shopifyVariantId":  48310128574713,
+        "shopifyProductId":  10027095785721
+    },
+    {
+        "sku":  "MANUAL-oval-lab-2",
+        "diamondId":  "manual-oval-lab-2",
+        "shopifyVariantId":  48310129131769,
+        "shopifyProductId":  10027096047865
+    }
+]

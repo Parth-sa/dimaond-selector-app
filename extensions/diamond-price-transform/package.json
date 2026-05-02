@@ -1,0 +1,10 @@
+{
+  "name": "diamond-price-transform",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "npx tsc src/run.ts --outDir dist --module es2020 --target es2020 --strict --esModuleInterop --moduleResolution node && npx javy compile dist/run.js -o dist/index.wasm"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  }
+}

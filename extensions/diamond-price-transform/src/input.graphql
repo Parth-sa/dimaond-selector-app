@@ -1,0 +1,12 @@
+query RunInput {
+  cart {
+    lines {
+      id
+      quantity
+      attributes {
+        key
+        value
+      }
+    }
+  }
+}

@@ -1,0 +1,614 @@
+{{ 'diamond-selector.css' | asset_url | stylesheet_tag }}
+
+{% if template == 'cart' or request.path == '/cart' %}
+  {% render 'cart-price-fix' %}
+{% endif %}
+
+{% assign selector_setting_handle = block.settings.setting_handle | default: 'solstice-signet' %}
+{% assign selector_return_url = product.url | default: '/' %}
+{% assign selector_product_title = product.title | default: '' %}
+{% assign selector_product_type = product.type | default: '' %}
+{% assign selector_product_category = product.category.name | default: '' %}
+{% assign selector_product_collections = product.collections | map: 'title' | join: ',' %}
+{% assign selector_product_image = product.featured_image | image_url: width: 900 %}
+{% comment %} Keep a stable plain price label without unsupported custom filters {% endcomment %}
+{% assign selector_product_price = product.selected_or_first_available_variant.price
+  | money_without_currency
+  | prepend: '$'
+%}
+{% assign selector_setting_handle_encoded = selector_setting_handle | url_encode %}
+{% assign selector_return_url_encoded = selector_return_url | url_encode %}
+{% assign selector_product_title_encoded = selector_product_title | url_encode %}
+{% assign selector_product_type_encoded = selector_product_type | url_encode %}
+{% assign selector_product_category_encoded = selector_product_category | url_encode %}
+{% assign selector_product_collections_encoded = selector_product_collections | url_encode %}
+{% assign selector_product_image_encoded = selector_product_image | url_encode %}
+{% assign selector_product_price_encoded = selector_product_price | url_encode %}
+{% assign selector_surface = block.settings.surface_style | default: 'light' %}
+{% assign selector_accent = settings.colors_accent_1 | default: block.settings.accent_color | default: '#b08a4d' %}
+{% assign selector_surface_bg = settings.colors_background_1 | default: '#ffffff' %}
+{% assign selector_surface_ink = settings.colors_text | default: '#111111' %}
+{% assign selector_surface_page = settings.colors_background_1 | default: '#ffffff' %}
+{% assign selector_accent_encoded = selector_accent | url_encode %}
+{% assign selector_surface_bg_encoded = selector_surface_bg | url_encode %}
+{% assign selector_surface_page_encoded = selector_surface_page | url_encode %}
+{% assign selector_surface_ink_encoded = selector_surface_ink | url_encode %}
+{% assign selector_url = '/apps/diamond-selector/selector?product='
+  | append: product.handle
+  | append: '&productTitle='
+  | append: selector_product_title_encoded
+  | append: '&productType='
+  | append: selector_product_type_encoded
+  | append: '&productCategory='
+  | append: selector_product_category_encoded
+  | append: '&productCollection='
+  | append: selector_product_collections_encoded
+  | append: '&productImage='
+  | append: selector_product_image_encoded
+  | append: '&productPrice='
+  | append: selector_product_price_encoded
+  | append: '&themeTextColor='
+  | append: selector_surface_ink_encoded
+  | append: '&themeSurfaceColor='
+  | append: selector_surface_bg_encoded
+  | append: '&themeBackgroundColor='
+  | append: selector_surface_page_encoded
+  | append: '&themeAccentColor='
+  | append: selector_accent_encoded
+  | append: '&setting='
+  | append: selector_setting_handle_encoded
+  | append: '&returnUrl='
+  | append: selector_return_url_encoded
+%}
+{% if selector_surface == 'ink' %}
+  {% assign selector_surface_bg = '#111111' %}
+  {% assign selector_surface_ink = '#f7f4ef' %}
+  {% assign selector_surface_page = '#111111' %}
+{% endif %}
+
+<div
+  class="diamond-selector-entry"
+  {{ block.shopify_attributes }}
+  data-diamond-selector-entry
+  data-shop-domain="{{ shop.permanent_domain | escape }}"
+  data-product-handle="{{ product.handle }}"
+  data-setting-handle="{{ selector_setting_handle | escape }}"
+  data-return-url="{{ selector_return_url | escape }}"
+>
+  <div class="diamond-selector-entry__initial" data-initial-state>
+    <a
+      href="{{ selector_url }}"
+      class="diamond-selector-entry__primary-btn button button--full-width"
+      data-selector-link
+      target="_top"
+      rel="noopener noreferrer"
+    >
+      {{ block.settings.button_label }}
+    </a>
+  </div>
+
+  <div class="diamond-selector-entry__selected" data-selected-card hidden>
+    <strong data-diamond-title></strong>
+    <small data-diamond-total></small>
+
+    <div class="diamond-selector-entry__actions">
+      <a href="{{ selector_url }}" class="diamond-selector-entry__change-btn" target="_top" rel="noopener noreferrer">
+        Change diamond
+      </a>
+      <button type="button" class="diamond-selector-entry__remove-btn" data-remove-diamond>Remove diamond</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const root = document.currentScript?.previousElementSibling;
+    const basePriceLabel = {{ selector_product_price | json }};
+    const fallbackVariantMap = {
+      "166241209": "416228383848",
+      "166241210": "432959699807",
+      "166241213": "439362356808",
+      "166241215": "494422463151",
+      "166241216": "482800135399",
+      "166241218": "464804897063",
+      "166241269": "470055850666",
+      "166241289": "448704129869",
+      "166241291": "467045933728",
+      "166241293": "425912986890",
+      "166241295": "485638877271",
+      "166241300": "445806628007",
+      "166241305": "429219138207",
+      "166241311": "459346979673",
+      "166241317": "464633648610",
+      "166241323": "413502955535",
+      "166241329": "410049412438",
+      "166241339": "430641059644",
+      "166241348": "480184633615",
+      "166241352": "455573912124",
+      "166241357": "462739426270",
+      "166241365": "414396570866",
+      "166241372": "430523411817",
+      "166241381": "465926060646",
+      "48280839454969": "48310125232377",
+      "48280839553273": "48310128574713",
+      "48280839520505": "48310129131769"
+    };
+    const sessionKey = `diamond-selector:selected:${root?.dataset.productHandle || "default"}`;
+    let priceObserver = null;
+    let pendingPriceSync = 0;
+    let desiredPriceLabel = basePriceLabel;
+    let activeSelectionState = null;
+    let variantMapPromise = null;
+
+if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
+      return;
+    }
+
+    console.log("[Diamond Selector] Initializing on product page");
+    console.log("[Diamond Selector] URL:", window.location.href);
+
+    // Handle remove button
+    root.addEventListener('click', (e) => {
+      const removeBtn = e.target.closest('[data-remove-diamond]');
+      if (removeBtn) {
+        resetToInitialState();
+      }
+    });
+
+    function clearSelectionParamsFromUrl() {
+      const url = new URL(window.location.href);
+      const selectionParams = [
+        "diamondId", "diamondTitle", "diamondSummary",
+        "diamondCarat", "diamondShape", "diamondColor", "diamondClarity",
+        "diamondOrigin", "diamondPrice", "diamondTotalPrice", "diamondVariantId", "diamondImageUrl"
+      ];
+      let changed = false;
+      for (const param of selectionParams) {
+        if (url.searchParams.has(param)) {
+          url.searchParams.delete(param);
+          changed = true;
+        }
+      }
+      if (changed) {
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+    }
+
+    function showSelectedDiamond(diamondTitle, totalPriceLabel) {
+      const initialState = root.querySelector("[data-initial-state]");
+      const selectedCard = root.querySelector("[data-selected-card]");
+
+      console.log("[Diamond Selector] showSelectedDiamond called:", { diamondTitle, totalPriceLabel, initialState, selectedCard });
+
+      if (!initialState || !selectedCard) {
+        console.log("[Diamond Selector] Missing elements");
+        return;
+      }
+
+      initialState.hidden = true;
+      selectedCard.hidden = false;
+
+      const titleEl = selectedCard.querySelector("[data-diamond-title]");
+      const totalEl = selectedCard.querySelector("[data-diamond-total]");
+
+      if (titleEl) {
+        titleEl.textContent = diamondTitle;
+        console.log("[Diamond Selector] Set title:", diamondTitle);
+      }
+      if (totalEl) {
+        totalEl.textContent = totalPriceLabel ? `Final total: ${totalPriceLabel}` : "";
+        console.log("[Diamond Selector] Set total:", totalPriceLabel);
+      }
+    }
+
+    function parsePriceAmount(priceLabel) {
+      if (typeof priceLabel !== "string") {
+        return null;
+      }
+
+      const normalized = priceLabel.replace(/[^0-9.-]/g, "").trim();
+      if (!normalized) {
+        return null;
+      }
+
+      const parsed = Number.parseFloat(normalized);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    function formatUsdPrice(amount) {
+      if (!Number.isFinite(amount)) {
+        return "";
+      }
+
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD"
+      }).format(amount);
+    }
+
+    function applyComputedSelectionPricing(selection) {
+      if (!selection || typeof selection !== "object") {
+        return selection;
+      }
+
+      const productAmount = parsePriceAmount(basePriceLabel);
+      const diamondAmount = parsePriceAmount(selection.price);
+
+      if (productAmount === null || diamondAmount === null) {
+        return selection;
+      }
+
+      return {
+        ...selection,
+        totalPrice: formatUsdPrice(productAmount + diamondAmount)
+      };
+    }
+
+    function readStoredSelection() {
+      try {
+        const raw = window.sessionStorage.getItem(sessionKey);
+        if (!raw) return null;
+
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return null;
+
+        if (typeof parsed.id !== "string" || typeof parsed.title !== "string") {
+          return null;
+        }
+
+        return parsed;
+      } catch {
+        return null;
+      }
+    }
+
+    function storeSelection(selection) {
+      try {
+        window.sessionStorage.setItem(sessionKey, JSON.stringify(selection));
+      } catch {
+        // Ignore storage failures
+      }
+    }
+
+    function buildSelectionObject() {
+      const params = new URLSearchParams(window.location.search);
+      return {
+        id: params.get("diamondId") || "",
+        title: params.get("diamondTitle") || "",
+        carat: params.get("diamondCarat") || "",
+        shape: params.get("diamondShape") || "",
+        color: params.get("diamondColor") || "",
+        clarity: params.get("diamondClarity") || "",
+        origin: params.get("diamondOrigin") || "",
+        price: params.get("diamondPrice") || "",
+        totalPrice: params.get("diamondTotalPrice") || "",
+        variantId: params.get("diamondVariantId") || "",
+        summary: params.get("diamondSummary") || "",
+        imageUrl: params.get("diamondImageUrl") || ""
+      };
+    }
+
+    // Read URL params or session storage
+    const urlSelection = buildSelectionObject();
+    const storedSelection = readStoredSelection();
+    console.log("[Diamond Selector] URL selection:", urlSelection);
+    console.log("[Diamond Selector] Stored selection:", storedSelection);
+    const rawSelection = urlSelection.id && urlSelection.title ? urlSelection : storedSelection;
+    const activeSelection = applyComputedSelectionPricing(rawSelection);
+    activeSelectionState = activeSelection;
+    console.log("[Diamond Selector] Active selection:", activeSelection);
+
+    if (activeSelection?.id && activeSelection?.title) {
+      storeSelection(activeSelection);
+      showSelectedDiamond(activeSelection.title, activeSelection.totalPrice || basePriceLabel);
+      clearSelectionParamsFromUrl();
+    }
+
+    function resetToInitialState() {
+      const initialState = root.querySelector("[data-initial-state]");
+      const selectedCard = root.querySelector("[data-selected-card]");
+      if (!initialState || !selectedCard) return;
+      activeSelectionState = null;
+      initialState.hidden = false;
+      selectedCard.hidden = true;
+      clearStoredSelection();
+    }
+
+    function clearStoredSelection() {
+      try { window.sessionStorage.removeItem(sessionKey); } catch {}
+    }
+
+    async function loadVariantMap() {
+      if (variantMapPromise) {
+        return variantMapPromise;
+      }
+
+      const shop = root.dataset.shopDomain;
+      if (!shop) {
+        variantMapPromise = Promise.resolve(fallbackVariantMap);
+        return variantMapPromise;
+      }
+
+      variantMapPromise = fetch(`/apps/diamond-selector/variants?shop=${encodeURIComponent(shop)}`, {
+        headers: { Accept: "application/json" }
+      })
+        .then(async (response) => {
+          if (!response.ok) {
+            throw new Error(`Variant map request failed with ${response.status}`);
+          }
+
+          const payload = await response.json();
+          if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+            return fallbackVariantMap;
+          }
+
+          return { ...fallbackVariantMap, ...payload };
+        })
+        .catch((error) => {
+          console.warn("[Diamond Selector] Falling back to bundled variant map:", error);
+          return fallbackVariantMap;
+        });
+
+      return variantMapPromise;
+    }
+
+    async function applyStorefrontTheme() {
+      const shop = root.dataset.shopDomain;
+      if (!shop) return;
+
+      try {
+        const response = await fetch(`/apps/diamond-selector/storefront-theme?shop=${encodeURIComponent(shop)}`, {
+          headers: { Accept: "application/json" }
+        });
+        if (!response.ok) return;
+
+        const payload = await response.json();
+        const settings = payload?.settings;
+        if (!settings) return;
+
+        if (settings.fontSizeScale) {
+          root.style.setProperty("--ds-font-scale", String(settings.fontSizeScale));
+        }
+
+        if (settings.headingSizeScale) {
+          root.style.setProperty("--ds-heading-scale", String(settings.headingSizeScale));
+        }
+
+        if (settings.bodySizeScale) {
+          root.style.setProperty("--ds-body-scale", String(settings.bodySizeScale));
+        }
+
+        if (settings.buttonSizeScale) {
+          root.style.setProperty("--ds-button-scale", String(settings.buttonSizeScale));
+        }
+
+        if (settings.textColor) {
+          root.style.setProperty("--ds-ink", settings.textColor);
+        }
+
+        if (settings.bodyColor) {
+          root.style.setProperty("--ds-muted", settings.bodyColor);
+        } else if (settings.textColor) {
+          root.style.setProperty("--ds-muted", settings.textColor);
+        }
+
+        if (settings.headingColor) {
+          root.style.setProperty("--ds-accent", settings.headingColor);
+        }
+
+        const changeBtn = root.querySelector(".diamond-selector-entry__change-btn");
+        if (changeBtn && settings.viewDetailsButtonColor) {
+          changeBtn.style.color = settings.viewDetailsButtonColor;
+          changeBtn.style.borderColor = settings.viewDetailsButtonColor;
+        }
+
+        const removeBtn = root.querySelector(".diamond-selector-entry__remove-btn");
+        if (removeBtn && settings.hideDetailsButtonColor) {
+          removeBtn.style.color = settings.hideDetailsButtonColor;
+          removeBtn.style.borderColor = settings.hideDetailsButtonColor;
+        }
+      } catch (error) {
+        console.warn("[Diamond Selector] Failed to apply storefront theme:", error);
+      }
+    }
+
+    // Intercept "Add to Cart" form
+    function interceptAddToCartForm() {
+      const forms = document.querySelectorAll('form[action*="/cart/add"]');
+      forms.forEach((form) => {
+        if (form.dataset.diamondSelectorIntercepted) return;
+
+        const submitHandler = async function (e) {
+          if (!activeSelectionState) return;
+
+          // Check if the clicked button is actually a submit button for this form
+          if (e.submitter && e.submitter.form !== form) return;
+
+          e.preventDefault();
+          e.stopImmediatePropagation();
+
+          const formData = new FormData(form);
+          let mainVariantId = formData.get('id');
+          const quantity = parseInt(formData.get('quantity') || "1", 10);
+          const submitterText = (e.submitter?.textContent || "").trim().toLowerCase();
+          const submitterClasses = e.submitter?.className || "";
+          const isBuyNow =
+            submitterText.includes("buy it now") ||
+            submitterText.includes("buy now") ||
+            submitterClasses.includes("shopify-payment-button");
+
+          if (!mainVariantId) {
+            const idSelect = form.querySelector('select[name="id"]');
+            if (idSelect) mainVariantId = idSelect.value;
+          }
+
+          if (!mainVariantId) {
+            const idInput = form.querySelector('input[name="id"]');
+            if (idInput) mainVariantId = idInput.value;
+          }
+
+          console.log("[Diamond Selector] Intercepting add to cart:", {
+            mainVariantId,
+            quantity,
+            isBuyNow,
+            selection: activeSelectionState
+          });
+
+          const submitBtn = e.submitter || form.querySelector('[type="submit"]');
+          const originalText = submitBtn?.textContent || "";
+          if (submitBtn) {
+            submitBtn.textContent = "Adding...";
+            submitBtn.disabled = true;
+          }
+
+          try {
+            if (!mainVariantId) {
+              throw new Error("Main product variant ID not found");
+            }
+
+            const variantMap = await loadVariantMap();
+            const diamondVariantId = activeSelectionState?.variantId || variantMap[activeSelectionState?.id];
+
+            if (!diamondVariantId) {
+              throw new Error(`Diamond variant not found for ${activeSelectionState?.id || "unknown diamond"}`);
+            }
+
+            const sanitizedQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+            const items = [{
+              id: parseInt(mainVariantId, 10),
+              quantity: sanitizedQuantity,
+              properties: {
+                "Diamond ID": activeSelectionState?.id || "",
+                "Diamond Title": activeSelectionState?.title || "",
+                "Diamond Summary": activeSelectionState?.summary || "",
+                "Diamond Carat": activeSelectionState?.carat || "",
+                "Diamond Shape": activeSelectionState?.shape || "",
+                "Diamond Color": activeSelectionState?.color || "",
+                "Diamond Clarity": activeSelectionState?.clarity || "",
+                "Diamond Origin": activeSelectionState?.origin || "",
+                "Diamond Price": activeSelectionState?.price || "",
+                "Diamond Total Price": activeSelectionState?.totalPrice || "",
+                "Diamond Variant ID": String(diamondVariantId),
+                "Diamond Image URL": activeSelectionState?.imageUrl || ""
+              }
+            }, {
+              id: parseInt(diamondVariantId, 10),
+              quantity: 1,
+              properties: {
+                "_diamond_parent_product": root.dataset.productHandle || "",
+                "_diamond_parent_variant": String(mainVariantId),
+                "_diamond_selection_id": activeSelectionState?.id || "",
+                "Diamond Title": activeSelectionState?.title || "",
+                "Diamond Shape": activeSelectionState?.shape || "",
+                "Diamond Carat": activeSelectionState?.carat || ""
+              }
+            }];
+
+            const response = await fetch("/cart/add.js", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+              },
+              body: JSON.stringify({
+                items
+              })
+            });
+
+            if (!response.ok) {
+              const errorText = await response.text();
+              console.error("[Diamond Selector] Cart error:", response.status, errorText);
+              throw new Error(`Cart error: ${response.status}`);
+            }
+
+            window.location.href = isBuyNow ? "/checkout" : "/cart";
+          } catch (error) {
+            console.error("[Diamond Selector] Error adding selected diamond bundle:", error);
+            if (submitBtn) {
+              submitBtn.textContent = originalText;
+              submitBtn.disabled = false;
+            }
+            alert("Sorry, there was an error adding this product and diamond to the cart. Please try again.");
+          }
+        };
+
+        form.addEventListener("submit", submitHandler, true);
+        form.dataset.diamondSelectorIntercepted = "true";
+      });
+    }
+
+    // Re-run interceptor when DOM changes
+    const formReInterceptor = new MutationObserver(() => {
+      interceptAddToCartForm();
+    });
+    formReInterceptor.observe(document.body, { childList: true, subtree: true });
+
+    // Run after form is available
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", interceptAddToCartForm, { once: true });
+    } else {
+      setTimeout(interceptAddToCartForm, 500);
+    }
+
+    loadVariantMap();
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Diamond selector entry",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Choose your diamond"
+    },
+    {
+      "type": "select",
+      "id": "surface_style",
+      "label": "Surface style",
+      "default": "light",
+      "options": [
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "ink",
+          "label": "Ink"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "heading_font",
+      "label": "Heading typography",
+      "default": "serif",
+      "options": [
+        {
+          "value": "serif",
+          "label": "Serif"
+        },
+        {
+          "value": "sans",
+          "label": "Sans"
+        }
+      ]
+    },
+    {
+      "type": "color",
+      "id": "accent_color",
+      "label": "Accent color",
+      "default": "#b08a4d"
+    },
+    {
+      "type": "text",
+      "id": "setting_handle",
+      "label": "Setting handle override",
+      "info": "Leave blank to use the default selector setting."
+    }
+  ]
+}
+{% endschema %}

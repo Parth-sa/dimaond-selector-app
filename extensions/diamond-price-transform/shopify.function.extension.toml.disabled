@@ -1,0 +1,13 @@
+api_version = "2026-04"
+uid = "a7b90b68-0174-d201-5d46-bf3f5eefa0b85e175ec9"
+type = "function"
+name = "diamond-price-transform"
+handle = "diamond-price-transform"
+description = "Transforms cart line prices based on Diamond Total Price attribute"
+
+[build]
+command = "npx javy compile src/run.js -o dist/index.wasm"
+path = "dist/index.wasm"
+
+[build.target]
+wasm_opt = true

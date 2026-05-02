@@ -1,0 +1,19 @@
+{
+  "rules": [
+    {
+      "id": "rule-1777462608076-1",
+      "minCarat": 0,
+      "maxCarat": 1,
+      "markupPercent": 200,
+      "enabled": true
+    }
+    ,
+    {
+      "id": "rule-price-100-1000-200pct",
+      "minPrice": 100,
+      "maxPrice": 1000,
+      "markupPercent": 200,
+      "enabled": true
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{% comment %}
+  Cart price fix - overrides displayed prices when Diamond Total Price is present
+{% endcomment %}
+
+<script>
+(function() {
+  function fixCartPrices() {
+    var cartItems = document.querySelectorAll('.cart-item');
+    var totalAmount = null;
+
+    cartItems.forEach(function(item) {
+      var diamondTotal = null;
+
+      // Find Diamond Total Price in line item properties
+      item.querySelectorAll('.product-option, .line-item__property').forEach(function(prop) {
+        var dt = prop.querySelector('dt');
+        var dd = prop.querySelector('dd');
+        if (dt && dd && dt.textContent.trim() === 'Diamond Total Price') {
+          diamondTotal = dd.textContent.trim();
+        }
+      });
+
+      if (diamondTotal) {
+        totalAmount = diamondTotal;
+        // Update all price displays for this line item
+        item.querySelectorAll('.cart-item__price-wrapper .price, .price--end, .price-item').forEach(function(el) {
+          el.textContent = diamondTotal;
+        });
+      }
+    });
+
+    // Update cart total
+    if (totalAmount) {
+      var totalEl = document.querySelector('.totals__total-value');
+      if (totalEl) totalEl.textContent = totalAmount;
+
+      var liveRegion = document.getElementById('cart-live-region-text');
+      if (liveRegion) liveRegion.textContent = 'New estimated total: ' + totalAmount;
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', fixCartPrices);
+  } else {
+    fixCartPrices();
+  }
+
+  document.addEventListener('cart:updated', fixCartPrices);
+})();
+</script>
