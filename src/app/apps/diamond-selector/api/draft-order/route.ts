@@ -69,19 +69,28 @@ export async function POST(request: Request) {
 
     // Parse total price to number
     const totalPriceNum = parseFloat(totalPrice.replace(/[^0-9.]/g, ""));
+    const diamondPriceNum = parseFloat(diamondPrice.replace(/[^0-9.]/g, ""));
     const numericVariantId = Number.parseInt(variantIdParam, 10);
 
-    if (isNaN(totalPriceNum) || totalPriceNum <= 0 || !Number.isFinite(numericVariantId) || numericVariantId <= 0) {
-      return NextResponse.json({ error: "Invalid totalPrice or variantId." }, { status: 400 });
+    if (
+      isNaN(totalPriceNum) ||
+      totalPriceNum <= 0 ||
+      isNaN(diamondPriceNum) ||
+      diamondPriceNum < 0 ||
+      !Number.isFinite(numericVariantId) ||
+      numericVariantId <= 0
+    ) {
+      return NextResponse.json({ error: "Invalid totalPrice, diamondPrice, or variantId." }, { status: 400 });
     }
 
     console.log("[draft-order] Product found:", {
       variantId: numericVariantId,
       productHandle,
+      diamondPrice: diamondPriceNum.toFixed(2),
       totalPriceToSet: totalPriceNum.toFixed(2)
     });
 
-    // Create Draft Order with custom price
+    // Create Draft Order with the real setting variant plus a custom-priced diamond line.
     const draftRes = await fetch(
       `https://${ctx.shop}/admin/api/2026-04/draft_orders.json`,
       {
@@ -95,8 +104,15 @@ export async function POST(request: Request) {
             line_items: [
               {
                 variant_id: numericVariantId,
+                quantity: quantity
+              },
+              {
+                title: diamondTitle || `Diamond ${diamondId || ""}`.trim() || "Selected diamond",
                 quantity: quantity,
-                price: totalPriceNum.toFixed(2)
+                original_unit_price: diamondPriceNum.toFixed(2),
+                requires_shipping: false,
+                taxable: false,
+                custom: true
               }
             ],
             custom_attributes: [
@@ -127,7 +143,8 @@ export async function POST(request: Request) {
     console.log("[draft-order] Success:", {
       draftOrderId: draft_order.id,
       checkoutUrl: draft_order.invoice_url,
-      totalPrice
+      totalPrice,
+      diamondPrice: diamondPriceNum.toFixed(2)
     });
 
     return NextResponse.json({
