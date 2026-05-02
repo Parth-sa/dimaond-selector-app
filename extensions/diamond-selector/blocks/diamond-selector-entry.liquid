@@ -88,9 +88,6 @@
     <small data-diamond-total></small>
 
     <div class="diamond-selector-entry__actions">
-      <button type="button" class="diamond-selector-entry__buy-now button" data-diamond-buy-now>
-        Buy it now
-      </button>
       <a href="{{ selector_url }}" class="diamond-selector-entry__change-btn" target="_top" rel="noopener noreferrer">
         Change diamond
       </a>
@@ -297,53 +294,11 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
       }
     }
 
-    async function startDiamondBuyNowFlow(triggerBtn) {
-      const form = findPrimaryAddToCartForm();
-      if (!form) {
-        throw new Error("Add to cart form not found");
-      }
-
-      const { mainVariantId, quantity } = readMainVariantAndQuantity(form);
-      if (!mainVariantId) {
-        throw new Error("Main product variant ID not found");
-      }
-
-      if (!root.dataset.productHandle) {
-        throw new Error("Product handle not found");
-      }
-
-      const originalText = triggerBtn?.textContent || "";
-      if (triggerBtn) {
-        triggerBtn.textContent = "Preparing checkout...";
-        triggerBtn.disabled = true;
-      }
-
-      try {
-        await addBundleToCart(mainVariantId, quantity);
-        window.location.href = "/checkout";
-      } finally {
-        if (triggerBtn) {
-          triggerBtn.textContent = originalText || "Buy it now";
-          triggerBtn.disabled = false;
-        }
-      }
-    }
-
     // Handle remove button
     root.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-remove-diamond]');
       if (removeBtn) {
         resetToInitialState();
-        return;
-      }
-
-      const buyNowBtn = e.target.closest('[data-diamond-buy-now]');
-      if (buyNowBtn) {
-        if (!activeSelectionState) return;
-        startDiamondBuyNowFlow(buyNowBtn).catch((error) => {
-          console.error("[Diamond Selector] Error starting diamond checkout:", error);
-          alert("Sorry, there was an error preparing checkout for this diamond selection. Please try again.");
-        });
       }
     });
 
