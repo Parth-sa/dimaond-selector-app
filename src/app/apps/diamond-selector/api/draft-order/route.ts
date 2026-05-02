@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getInstallation } from "@/lib/shopify/installations";
+import { buildAppUrl, getShopifyConfig } from "@/lib/shopify/config";
 
 async function getAccessToken(shop?: string | null): Promise<{ shop: string; accessToken: string } | null> {
   const inst = await getInstallation(shop);
@@ -14,10 +15,34 @@ export async function POST(request: Request) {
     const ctx = await getAccessToken(requestedShop);
     if (!ctx) {
       console.error("[draft-order] No installation found", { requestedShop });
-      return NextResponse.json({ error: "No Shopify installation found." }, { status: 401 });
+      const config = getShopifyConfig();
+      const installUrl = requestedShop && config.appUrl
+        ? buildAppUrl(`/api/auth/install?shop=${requestedShop}`)
+        : null;
+
+      return NextResponse.json(
+        {
+          error: "No Shopify installation found.",
+          installUrl
+        },
+        { status: 401 }
+      );
+    }
+
+    const installation = await getInstallation(requestedShop);
+    const scopes = installation?.scope ?? [];
+    if (!scopes.includes("write_orders")) {
+      return NextResponse.json(
+        {
+          error: "Missing write_orders scope. Reinstall the app to grant checkout permissions.",
+          reinstallRequired: true
+        },
+        { status: 403 }
+      );
     }
 
     const productHandle = url.searchParams.get("productHandle") || "";
+    const variantIdParam = url.searchParams.get("variantId") || "";
     const diamondId = url.searchParams.get("diamondId") || "";
     const diamondTitle = url.searchParams.get("diamondTitle") || "";
     const diamondPrice = url.searchParams.get("diamondPrice") || "";
@@ -38,46 +63,21 @@ export async function POST(request: Request) {
       accessTokenPrefix: ctx.accessToken?.substring(0, 10) + "..."
     });
 
-    if (!productHandle || !totalPrice) {
-      return NextResponse.json({ error: "Missing productHandle or totalPrice." }, { status: 400 });
-    }
-
-    // Fetch product from Shopify Admin API
-    const productRes = await fetch(
-      `https://${ctx.shop}/admin/api/2026-04/products.json?handle=${encodeURIComponent(productHandle)}`,
-      {
-        headers: { "X-Shopify-Access-Token": ctx.accessToken }
-      }
-    );
-
-    if (!productRes.ok) {
-      return NextResponse.json({ error: "Product not found." }, { status: 404 });
-    }
-
-    const { products } = await productRes.json();
-    if (!products?.length) {
-      return NextResponse.json({ error: "Product not found." }, { status: 404 });
-    }
-
-    const product = products[0];
-    const variant = product.variants?.[0];
-    if (!variant) {
-      console.error("[draft-order] Product has no variants:", product.id);
-      return NextResponse.json({ error: "Product has no variants." }, { status: 400 });
+    if (!variantIdParam || !totalPrice) {
+      return NextResponse.json({ error: "Missing variantId or totalPrice." }, { status: 400 });
     }
 
     // Parse total price to number
     const totalPriceNum = parseFloat(totalPrice.replace(/[^0-9.]/g, ""));
+    const numericVariantId = Number.parseInt(variantIdParam, 10);
 
-    if (isNaN(totalPriceNum) || totalPriceNum <= 0) {
-      return NextResponse.json({ error: "Invalid totalPrice." }, { status: 400 });
+    if (isNaN(totalPriceNum) || totalPriceNum <= 0 || !Number.isFinite(numericVariantId) || numericVariantId <= 0) {
+      return NextResponse.json({ error: "Invalid totalPrice or variantId." }, { status: 400 });
     }
 
     console.log("[draft-order] Product found:", {
-      productId: product.id,
-      productTitle: product.title,
-      variantId: variant.id,
-      basePrice: variant.price,
+      variantId: numericVariantId,
+      productHandle,
       totalPriceToSet: totalPriceNum.toFixed(2)
     });
 
@@ -94,9 +94,8 @@ export async function POST(request: Request) {
           draft_order: {
             line_items: [
               {
-                variant_id: variant.id,
+                variant_id: numericVariantId,
                 quantity: quantity,
-                title: product.title,
                 price: totalPriceNum.toFixed(2)
               }
             ],
@@ -108,13 +107,12 @@ export async function POST(request: Request) {
               { key: "Diamond Total Price", value: totalPrice },
               { key: "Setting Handle", value: settingHandle }
             ],
-            note: `Diamond: ${diamondTitle || diamondId || "Custom"} — Total: ${totalPrice}`,
+            note: `Product: ${productHandle || settingHandle || "Setting"} | Diamond: ${diamondTitle || diamondId || "Custom"} | Total: ${totalPrice}`,
             use_customer_default_address: true
           }
         })
       }
     );
-
     if (!draftRes.ok) {
       const errBody = await draftRes.text();
       console.error("[draft-order] Shopify API error:", draftRes.status, errBody);

@@ -92,6 +92,9 @@
     <small data-diamond-total></small>
 
     <div class="diamond-selector-entry__actions">
+      <button type="button" class="diamond-selector-entry__buy-now button" data-diamond-buy-now>
+        Buy it now
+      </button>
       <a href="{{ selector_url }}" class="diamond-selector-entry__change-btn" target="_top" rel="noopener noreferrer">
         Change diamond
       </a>
@@ -147,11 +150,130 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
     console.log("[Diamond Selector] Initializing on product page");
     console.log("[Diamond Selector] URL:", window.location.href);
 
+    function findPrimaryAddToCartForm() {
+      return document.querySelector('form[action*="/cart/add"]');
+    }
+
+    function readMainVariantAndQuantity(form) {
+      const formData = new FormData(form);
+      let mainVariantId = formData.get('id');
+      const quantity = parseInt(formData.get('quantity') || "1", 10);
+
+      if (!mainVariantId) {
+        const idSelect = form.querySelector('select[name="id"]');
+        if (idSelect) mainVariantId = idSelect.value;
+      }
+
+      if (!mainVariantId) {
+        const idInput = form.querySelector('input[name="id"]');
+        if (idInput) mainVariantId = idInput.value;
+      }
+
+      return {
+        mainVariantId,
+        quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1
+      };
+    }
+
+    function setNativeBuyNowVisibility(hidden) {
+      document.querySelectorAll('.shopify-payment-button, .shopify-payment-button__button').forEach((el) => {
+        if (!(el instanceof HTMLElement)) return;
+        if (hidden) {
+          if (!el.dataset.diamondSelectorOriginalDisplay) {
+            el.dataset.diamondSelectorOriginalDisplay = el.style.display || "";
+          }
+          el.style.display = "none";
+        } else {
+          el.style.display = el.dataset.diamondSelectorOriginalDisplay || "";
+        }
+      });
+    }
+
+    async function startDiamondBuyNowFlow(triggerBtn) {
+      const form = findPrimaryAddToCartForm();
+      if (!form) {
+        throw new Error("Add to cart form not found");
+      }
+
+      const { mainVariantId, quantity } = readMainVariantAndQuantity(form);
+      if (!mainVariantId) {
+        throw new Error("Main product variant ID not found");
+      }
+
+      if (!root.dataset.productHandle) {
+        throw new Error("Product handle not found");
+      }
+
+      const originalText = triggerBtn?.textContent || "";
+      if (triggerBtn) {
+        triggerBtn.textContent = "Preparing checkout...";
+        triggerBtn.disabled = true;
+      }
+
+      try {
+        const params = new URLSearchParams({
+          shop: root.dataset.shopDomain || "",
+          productHandle: root.dataset.productHandle,
+          variantId: String(mainVariantId),
+          diamondId: activeSelectionState?.id || "",
+          diamondTitle: activeSelectionState?.title || "",
+          diamondPrice: activeSelectionState?.price || "",
+          diamondImageUrl: activeSelectionState?.imageUrl || "",
+          totalPrice: activeSelectionState?.totalPrice || basePriceLabel,
+          settingHandle: root.dataset.settingHandle || "",
+          quantity: String(quantity)
+        });
+
+        const response = await fetch(`/apps/diamond-selector/api/draft-order?${params.toString()}`, {
+          method: "POST",
+          headers: {
+            "Accept": "application/json"
+          }
+        });
+
+        const responseText = await response.text();
+
+        if (!response.ok) {
+          console.error("[Diamond Selector] Draft order error:", response.status, responseText);
+          try {
+            const payload = JSON.parse(responseText);
+            if (response.status === 401 && payload?.installUrl) {
+              window.location.href = payload.installUrl;
+              return;
+            }
+          } catch {}
+          throw new Error(`Draft order error: ${response.status}`);
+        }
+
+        const payload = JSON.parse(responseText);
+        if (!payload?.checkoutUrl) {
+          throw new Error("Draft order response missing checkout URL");
+        }
+
+        window.location.href = payload.checkoutUrl;
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.textContent = originalText || "Buy it now";
+          triggerBtn.disabled = false;
+        }
+      }
+    }
+
     // Handle remove button
     root.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-remove-diamond]');
       if (removeBtn) {
         resetToInitialState();
+        return;
+      }
+
+      const buyNowBtn = e.target.closest('[data-diamond-buy-now]');
+      if (buyNowBtn) {
+        if (!activeSelectionState) return;
+        startDiamondBuyNowFlow(buyNowBtn).catch((error) => {
+          console.error("[Diamond Selector] Error starting diamond checkout:", error);
+          alert("Sorry, there was an error preparing checkout for this diamond selection. Please try again.");
+        });
       }
     });
 
@@ -201,6 +323,7 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
       }
 
       syncDisplayedProductPrice(totalPriceLabel || basePriceLabel);
+      setNativeBuyNowVisibility(true);
     }
 
     function parsePriceAmount(priceLabel) {
@@ -315,6 +438,7 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
       selectedCard.hidden = true;
       clearStoredSelection();
       syncDisplayedProductPrice(basePriceLabel);
+      setNativeBuyNowVisibility(false);
     }
 
     function clearStoredSelection() {
@@ -523,25 +647,8 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
           e.preventDefault();
           e.stopImmediatePropagation();
 
-          const formData = new FormData(form);
-          let mainVariantId = formData.get('id');
-          const quantity = parseInt(formData.get('quantity') || "1", 10);
-          const submitterText = (e.submitter?.textContent || "").trim().toLowerCase();
-          const submitterClasses = e.submitter?.className || "";
-          const isBuyNow =
-            submitterText.includes("buy it now") ||
-            submitterText.includes("buy now") ||
-            submitterClasses.includes("shopify-payment-button");
-
-          if (!mainVariantId) {
-            const idSelect = form.querySelector('select[name="id"]');
-            if (idSelect) mainVariantId = idSelect.value;
-          }
-
-          if (!mainVariantId) {
-            const idInput = form.querySelector('input[name="id"]');
-            if (idInput) mainVariantId = idInput.value;
-          }
+          const { mainVariantId, quantity } = readMainVariantAndQuantity(form);
+          const isBuyNow = false;
 
           console.log("[Diamond Selector] Intercepting add to cart:", {
             mainVariantId,
@@ -577,45 +684,6 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
               "Diamond Variant ID": activeSelectionState?.variantId || "",
               "Diamond Image URL": activeSelectionState?.imageUrl || ""
             };
-
-            if (isBuyNow) {
-              if (!root.dataset.productHandle) {
-                throw new Error("Product handle not found");
-              }
-
-              const params = new URLSearchParams({
-                shop: root.dataset.shopDomain || "",
-                productHandle: root.dataset.productHandle,
-                diamondId: activeSelectionState?.id || "",
-                diamondTitle: activeSelectionState?.title || "",
-                diamondPrice: activeSelectionState?.price || "",
-                diamondImageUrl: activeSelectionState?.imageUrl || "",
-                totalPrice: activeSelectionState?.totalPrice || basePriceLabel,
-                settingHandle: root.dataset.settingHandle || "",
-                quantity: String(sanitizedQuantity)
-              });
-
-              const response = await fetch(`/apps/diamond-selector/api/draft-order?${params.toString()}`, {
-                method: "POST",
-                headers: {
-                  "Accept": "application/json"
-                }
-              });
-
-              if (!response.ok) {
-                const errorText = await response.text();
-                console.error("[Diamond Selector] Draft order error:", response.status, errorText);
-                throw new Error(`Draft order error: ${response.status}`);
-              }
-
-              const payload = await response.json();
-              if (!payload?.checkoutUrl) {
-                throw new Error("Draft order response missing checkout URL");
-              }
-
-              window.location.href = payload.checkoutUrl;
-              return;
-            }
 
             const items = [{
               id: parseInt(mainVariantId, 10),

@@ -4,6 +4,8 @@
 
 <script>
 (function() {
+  var pendingRefresh = 0;
+
   function parseAmount(priceText) {
     if (!priceText) return null;
     var normalized = String(priceText).replace(/[^0-9.-]/g, '').trim();
@@ -113,12 +115,47 @@
     }
   }
 
+  function scheduleCartPriceRefresh() {
+    if (pendingRefresh) {
+      window.cancelAnimationFrame(pendingRefresh);
+    }
+
+    pendingRefresh = window.requestAnimationFrame(function() {
+      pendingRefresh = 0;
+      fixCartPrices();
+    });
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() { fixCartPrices(); });
   } else {
     fixCartPrices();
   }
 
-  document.addEventListener('cart:updated', function() { fixCartPrices(); });
+  document.addEventListener('cart:updated', scheduleCartPriceRefresh);
+  document.addEventListener('change', function(event) {
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.matches('input[name="updates[]"], .quantity__input, [name="quantity"]')) {
+      scheduleCartPriceRefresh();
+    }
+  }, true);
+
+  document.addEventListener('click', function(event) {
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('[name="minus"], [name="plus"], .quantity__button, a[href*="/cart/change"], button[name="remove"], .cart-remove-button')) {
+      window.setTimeout(scheduleCartPriceRefresh, 250);
+    }
+  }, true);
+
+  var cartObserver = new MutationObserver(function() {
+    scheduleCartPriceRefresh();
+  });
+
+  cartObserver.observe(document.body, {
+    childList: true,
+    subtree: true
+  });
 })();
 </script>

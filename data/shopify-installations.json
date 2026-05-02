@@ -1,0 +1,19 @@
+{
+  "installations": {
+    "ab159-ysv5urnh.myshopify.com": {
+      "shop": "ab159-ysv5urnh.myshopify.com",
+      "accessToken": "shpua_c45e2a3bcffaaaf6e1ec1f51eaa71961",
+      "scope": [
+        "write_app_proxy",
+        "write_orders",
+        "write_products"
+      ],
+      "source": "oauth",
+      "createdAt": "2026-05-02T09:54:52.922Z",
+      "updatedAt": "2026-05-02T09:54:52.922Z",
+      "expiresAt": null,
+      "refreshToken": null,
+      "refreshTokenExpiresAt": null
+    }
+  }
+}

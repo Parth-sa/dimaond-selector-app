@@ -216,6 +216,10 @@
   padding-top: 0.55rem;
 }
 
+.diamond-selector-entry__buy-now.button {
+  min-width: 160px;
+}
+
 .diamond-selector-entry__link {
   justify-items: start;
   position: relative;
