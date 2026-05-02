@@ -466,42 +466,65 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
               throw new Error("Main product variant ID not found");
             }
 
-            const variantMap = await loadVariantMap();
-            const diamondVariantId = activeSelectionState?.variantId || variantMap[activeSelectionState?.id];
+            const sanitizedQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+            const properties = {
+              "Diamond ID": activeSelectionState?.id || "",
+              "Diamond Title": activeSelectionState?.title || "",
+              "Diamond Summary": activeSelectionState?.summary || "",
+              "Diamond Carat": activeSelectionState?.carat || "",
+              "Diamond Shape": activeSelectionState?.shape || "",
+              "Diamond Color": activeSelectionState?.color || "",
+              "Diamond Clarity": activeSelectionState?.clarity || "",
+              "Diamond Origin": activeSelectionState?.origin || "",
+              "Diamond Price": activeSelectionState?.price || "",
+              "Diamond Total Price": activeSelectionState?.totalPrice || "",
+              "Diamond Variant ID": activeSelectionState?.variantId || "",
+              "Diamond Image URL": activeSelectionState?.imageUrl || ""
+            };
 
-            if (!diamondVariantId) {
-              throw new Error(`Diamond variant not found for ${activeSelectionState?.id || "unknown diamond"}`);
+            if (isBuyNow) {
+              if (!root.dataset.productHandle) {
+                throw new Error("Product handle not found");
+              }
+
+              const params = new URLSearchParams({
+                shop: root.dataset.shopDomain || "",
+                productHandle: root.dataset.productHandle,
+                diamondId: activeSelectionState?.id || "",
+                diamondTitle: activeSelectionState?.title || "",
+                diamondPrice: activeSelectionState?.price || "",
+                diamondImageUrl: activeSelectionState?.imageUrl || "",
+                totalPrice: activeSelectionState?.totalPrice || basePriceLabel,
+                settingHandle: root.dataset.settingHandle || "",
+                quantity: String(sanitizedQuantity)
+              });
+
+              const response = await fetch(`/apps/diamond-selector/api/draft-order?${params.toString()}`, {
+                method: "POST",
+                headers: {
+                  "Accept": "application/json"
+                }
+              });
+
+              if (!response.ok) {
+                const errorText = await response.text();
+                console.error("[Diamond Selector] Draft order error:", response.status, errorText);
+                throw new Error(`Draft order error: ${response.status}`);
+              }
+
+              const payload = await response.json();
+              if (!payload?.checkoutUrl) {
+                throw new Error("Draft order response missing checkout URL");
+              }
+
+              window.location.href = payload.checkoutUrl;
+              return;
             }
 
-            const sanitizedQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
             const items = [{
               id: parseInt(mainVariantId, 10),
               quantity: sanitizedQuantity,
-              properties: {
-                "Diamond ID": activeSelectionState?.id || "",
-                "Diamond Title": activeSelectionState?.title || "",
-                "Diamond Summary": activeSelectionState?.summary || "",
-                "Diamond Carat": activeSelectionState?.carat || "",
-                "Diamond Shape": activeSelectionState?.shape || "",
-                "Diamond Color": activeSelectionState?.color || "",
-                "Diamond Clarity": activeSelectionState?.clarity || "",
-                "Diamond Origin": activeSelectionState?.origin || "",
-                "Diamond Price": activeSelectionState?.price || "",
-                "Diamond Total Price": activeSelectionState?.totalPrice || "",
-                "Diamond Variant ID": String(diamondVariantId),
-                "Diamond Image URL": activeSelectionState?.imageUrl || ""
-              }
-            }, {
-              id: parseInt(diamondVariantId, 10),
-              quantity: 1,
-              properties: {
-                "_diamond_parent_product": root.dataset.productHandle || "",
-                "_diamond_parent_variant": String(mainVariantId),
-                "_diamond_selection_id": activeSelectionState?.id || "",
-                "Diamond Title": activeSelectionState?.title || "",
-                "Diamond Shape": activeSelectionState?.shape || "",
-                "Diamond Carat": activeSelectionState?.carat || ""
-              }
+              properties
             }];
 
             const response = await fetch("/cart/add.js", {
@@ -521,14 +544,14 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
               throw new Error(`Cart error: ${response.status}`);
             }
 
-            window.location.href = isBuyNow ? "/checkout" : "/cart";
+            window.location.href = "/cart";
           } catch (error) {
-            console.error("[Diamond Selector] Error adding selected diamond bundle:", error);
+            console.error("[Diamond Selector] Error processing selected diamond bundle:", error);
             if (submitBtn) {
               submitBtn.textContent = originalText;
               submitBtn.disabled = false;
             }
-            alert("Sorry, there was an error adding this product and diamond to the cart. Please try again.");
+            alert("Sorry, there was an error processing this diamond selection. Please try again.");
           }
         };
 

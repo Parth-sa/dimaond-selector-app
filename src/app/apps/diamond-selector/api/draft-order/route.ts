@@ -1,22 +1,22 @@
 import { NextResponse } from "next/server";
-import { listInstallations } from "@/lib/shopify/installations";
+import { getInstallation } from "@/lib/shopify/installations";
 
-async function getAccessToken(): Promise<{ shop: string; accessToken: string } | null> {
-  const installations = await listInstallations();
-  if (!installations.length) return null;
-  const inst = installations[0];
+async function getAccessToken(shop?: string | null): Promise<{ shop: string; accessToken: string } | null> {
+  const inst = await getInstallation(shop);
+  if (!inst) return null;
   return { shop: inst.shop, accessToken: inst.accessToken };
 }
 
 export async function POST(request: Request) {
   try {
-    const ctx = await getAccessToken();
+    const url = new URL(request.url);
+    const requestedShop = url.searchParams.get("shop");
+    const ctx = await getAccessToken(requestedShop);
     if (!ctx) {
-      console.error("[draft-order] No installation found");
+      console.error("[draft-order] No installation found", { requestedShop });
       return NextResponse.json({ error: "No Shopify installation found." }, { status: 401 });
     }
 
-    const url = new URL(request.url);
     const productHandle = url.searchParams.get("productHandle") || "";
     const diamondId = url.searchParams.get("diamondId") || "";
     const diamondTitle = url.searchParams.get("diamondTitle") || "";
