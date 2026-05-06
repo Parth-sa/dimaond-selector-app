@@ -2,3 +2,5 @@ node_modules/
 .next/
 out/
 nul
+# Local environment
+.env
