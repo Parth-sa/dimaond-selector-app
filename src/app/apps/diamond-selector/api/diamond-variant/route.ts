@@ -98,16 +98,26 @@ export async function POST(request: Request) {
     const effectiveDiamondTitle = diamondTitleParam.trim() || diamond.title;
 
     if (diamond.variantId && !forceRefresh) {
-      await updateVariantPrice(ctx.shop, ctx.accessToken, diamond.variantId, effectiveDiamondPrice);
-      return NextResponse.json(
-        {
-          diamondId,
-          variantId: diamond.variantId,
-          created: false,
-          price: effectiveDiamondPrice
-        },
-        { headers: CORS_HEADERS }
-      );
+      try {
+        await updateVariantPrice(ctx.shop, ctx.accessToken, diamond.variantId, effectiveDiamondPrice);
+        return NextResponse.json(
+          {
+            diamondId,
+            variantId: diamond.variantId,
+            created: false,
+            price: effectiveDiamondPrice
+          },
+          { headers: CORS_HEADERS }
+        );
+      } catch (error) {
+        // If variant not found, clear it and create a new product
+        if (error instanceof Error && error.message.includes("404")) {
+          diamonds[diamondIndex] = { ...diamond, variantId: undefined };
+          await saveManualDiamonds(shop, diamonds);
+        } else {
+          throw error;
+        }
+      }
     }
 
     const response = await fetch(`https://${ctx.shop}/admin/api/2026-04/products.json`, {
