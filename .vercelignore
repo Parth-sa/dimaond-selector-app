@@ -1,0 +1,14 @@
+# Ignore local files and large data not needed on Vercel
+.env
+data/
+data/**/*.db
+data/**/sessions.db*
+pricing.db
+node_modules
+.next
+out
+*.log
+/.git
+/.vscode
+tmp_
+*.ps1
