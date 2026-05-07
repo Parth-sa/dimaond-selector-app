@@ -234,12 +234,22 @@ if (!root || !root.matches?.("[data-diamond-selector-entry]")) {
         forceRefresh: forceRefresh ? "1" : "0"
       });
 
-      const response = await fetch(`/apps/diamond-selector/api/diamond-variant?${params.toString()}`, {
+      const base = root.dataset.vercelDomain ? `https://${root.dataset.vercelDomain}` : '';
+      const endpoint = `${base}/apps/diamond-selector/api/diamond-variant?${params.toString()}`;
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Accept": "application/json"
         }
       });
+
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        const text = await response.text().catch(() => "<failed to read body>");
+        console.error("[Diamond Selector] Expected JSON but got:", response.status, text);
+        throw new Error("Ensure diamond variant error: non-JSON response from server");
+      }
 
       const payload = await response.json();
       if (!response.ok) {

@@ -69,24 +69,24 @@ export async function POST(request: Request) {
     const forceRefresh = url.searchParams.get("forceRefresh") === "1";
 
     if (!shop || !diamondId) {
-      return NextResponse.json({ error: "Missing shop or diamondId." }, { status: 400 });
+      return NextResponse.json({ error: "Missing shop or diamondId." }, { status: 400, headers: CORS_HEADERS });
     }
 
     const ctx = await getAccessToken(shop);
     if (!ctx) {
-      return NextResponse.json({ error: "No Shopify installation found." }, { status: 401 });
+      return NextResponse.json({ error: "No Shopify installation found." }, { status: 401, headers: CORS_HEADERS });
     }
 
     const installation = await getInstallation(shop);
     const scopes = installation?.scope ?? [];
     if (!scopes.includes("write_products")) {
-      return NextResponse.json({ error: "Missing write_products scope." }, { status: 403 });
+      return NextResponse.json({ error: "Missing write_products scope." }, { status: 403, headers: CORS_HEADERS });
     }
 
     const diamonds = loadManualDiamondsSync(shop);
     const diamondIndex = diamonds.findIndex((item) => String(item.id) === diamondId);
     if (diamondIndex < 0) {
-      return NextResponse.json({ error: "Diamond not found." }, { status: 404 });
+      return NextResponse.json({ error: "Diamond not found." }, { status: 404, headers: CORS_HEADERS });
     }
 
     const diamond = diamonds[diamondIndex];
@@ -99,12 +99,15 @@ export async function POST(request: Request) {
 
     if (diamond.variantId && !forceRefresh) {
       await updateVariantPrice(ctx.shop, ctx.accessToken, diamond.variantId, effectiveDiamondPrice);
-      return NextResponse.json({
-        diamondId,
-        variantId: diamond.variantId,
-        created: false,
-        price: effectiveDiamondPrice
-      });
+      return NextResponse.json(
+        {
+          diamondId,
+          variantId: diamond.variantId,
+          created: false,
+          price: effectiveDiamondPrice
+        },
+        { headers: CORS_HEADERS }
+      );
     }
 
     const response = await fetch(`https://${ctx.shop}/admin/api/2026-04/products.json`, {
@@ -124,13 +127,13 @@ export async function POST(request: Request) {
     if (!response.ok) {
       return NextResponse.json(
         { error: `Shopify API error: ${response.status}`, details: payload },
-        { status: 500 }
+        { status: 500, headers: CORS_HEADERS }
       );
     }
 
     const variantId = payload?.product?.variants?.[0]?.id;
     if (!variantId) {
-      return NextResponse.json({ error: "No variant returned from Shopify." }, { status: 500 });
+      return NextResponse.json({ error: "No variant returned from Shopify." }, { status: 500, headers: CORS_HEADERS });
     }
 
     diamonds[diamondIndex] = {
@@ -139,17 +142,30 @@ export async function POST(request: Request) {
     };
     await saveManualDiamonds(shop, diamonds);
 
-    return NextResponse.json({
-      diamondId,
-      variantId: String(variantId),
-      created: true,
-      price: effectiveDiamondPrice
-    });
+    return NextResponse.json(
+      {
+        diamondId,
+        variantId: String(variantId),
+        created: true,
+        price: effectiveDiamondPrice
+      },
+      { headers: CORS_HEADERS }
+    );
   } catch (error) {
     console.error("[diamond-variant] Error:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to create diamond variant." },
-      { status: 500 }
+      { status: 500, headers: CORS_HEADERS }
     );
   }
+}
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept"
+};
+
+export function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
